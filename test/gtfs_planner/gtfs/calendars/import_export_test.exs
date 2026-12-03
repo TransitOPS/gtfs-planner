@@ -4,8 +4,9 @@ defmodule GtfsPlanner.Gtfs.Calendars.ImportExportTest do
   - Real import, full-export, and re-import preserve weekly, exception-only, and metadata-only records,
     quoted/comma-containing names, typicality 6, native dates, and pattern-linked trip fields;
     missing/duplicate names and unchanged all-zero weekly rows are accepted.
-  - RowParser rejects typicality 7, unsupported type, and malformed/reversed optional dates;
-    blank optional fields remain nil and blank typicality defaults to 0.
+  - RowParser rejects typicality 7 and malformed/reversed optional dates; it preserves
+    extension schedule types such as Friday, and blank optional fields remain nil with
+    blank typicality defaulting to 0.
   - Inventory and run counts include metadata; owned failed-import recovery removes it while
     preserving another version; pathways output stays unchanged.
   - Each public full-export path using Snapshot.Repo and separate committing sessions emits
@@ -56,7 +57,7 @@ defmodule GtfsPlanner.Gtfs.Calendars.ImportExportTest do
   alias GtfsPlanner.Versions.GtfsVersion
 
   describe "RowParser calendar attribute validations" do
-    test "accepts valid rows, typicality 0..6, supported types, ordered dates, and defaults" do
+    test "accepts valid rows, typicality 0..6, known and extension types, ordered dates, and defaults" do
       org_id = Ecto.UUID.generate()
       ver_id = Ecto.UUID.generate()
 
@@ -105,8 +106,8 @@ defmodule GtfsPlanner.Gtfs.Calendars.ImportExportTest do
       assert is_nil(min_attrs.rating_end_date)
       assert is_nil(min_attrs.rating_description)
 
-      # All supported schedule types
-      for type <- ~w(Weekday Weekend Saturday Sunday Other) do
+      # Documented values and values MBTA emits outside the documentation
+      for type <- ~w(Weekday Weekend Saturday Sunday Other Friday Holiday) do
         row = Map.put(minimal_row, "service_schedule_type", type)
 
         assert {:ok, %{service_schedule_type: ^type}} =
@@ -114,7 +115,20 @@ defmodule GtfsPlanner.Gtfs.Calendars.ImportExportTest do
       end
     end
 
-    test "rejects typicality 7, unsupported type, malformed date, reversed dates, and missing service_id" do
+    test "the calendar attribute changeset preserves an extension schedule type" do
+      changeset =
+        CalendarAttribute.changeset(%CalendarAttribute{}, %{
+          service_id: " SVC_1 ",
+          organization_id: Ecto.UUID.generate(),
+          gtfs_version_id: Ecto.UUID.generate(),
+          service_schedule_type: " Friday "
+        })
+
+      assert changeset.valid?
+      assert Ecto.Changeset.get_field(changeset, :service_schedule_type) == "Friday"
+    end
+
+    test "rejects typicality 7, malformed date, reversed dates, and missing service_id" do
       org_id = Ecto.UUID.generate()
       ver_id = Ecto.UUID.generate()
 
@@ -127,10 +141,6 @@ defmodule GtfsPlanner.Gtfs.Calendars.ImportExportTest do
       # Negative typicality
       row_typ_neg = Map.put(base, "service_schedule_typicality", "-1")
       assert {:error, _} = RowParser.calendar_attribute_row_to_attrs(row_typ_neg, org_id, ver_id)
-
-      # Unsupported schedule type
-      row_type_bad = Map.put(base, "service_schedule_type", "Holiday")
-      assert {:error, _} = RowParser.calendar_attribute_row_to_attrs(row_type_bad, org_id, ver_id)
 
       # Malformed date
       row_date_mal = Map.put(base, "rating_start_date", "2026-01-01")
@@ -206,7 +216,7 @@ defmodule GtfsPlanner.Gtfs.Calendars.ImportExportTest do
       WEEKLY_1,"Weekly, Regular",Weekday Regular,Weekday,1,20260101,20260630,Spring 2026
       DATES_ONLY,"Holiday ""Special"", Winter",Thanksgiving,Other,6,,,
       LEGACY_ZERO,,,Weekend,0,,,
-      META_ONLY,"Metadata Only",Planning Anchor,Other,0,20260101,20261231,Future Rating
+      META_ONLY,"Metadata Only",Planning Anchor,Friday,0,20260101,20261231,Future Rating
       WEEKLY_2,"Weekly, Regular",Summer Weekend,Weekend,2,20260601,20260831,Summer 2026
       """
 
@@ -279,6 +289,7 @@ defmodule GtfsPlanner.Gtfs.Calendars.ImportExportTest do
 
       meta_attr = Enum.find(attr_rows, &(&1["service_id"] == "META_ONLY"))
       assert meta_attr["service_description"] == "Metadata Only"
+      assert meta_attr["service_schedule_type"] == "Friday"
 
       # 3. Re-import into version_b
       version_b = new_version(org)
