@@ -61,6 +61,7 @@ defmodule GtfsPlanner.Gtfs.StopReferences do
   alias GtfsPlanner.Gtfs.Route
   alias GtfsPlanner.Gtfs.RoutePattern
   alias GtfsPlanner.Gtfs.RoutePatternStop
+  alias GtfsPlanner.Gtfs.StationArchiveUpload
   alias GtfsPlanner.Gtfs.StationEditingStatus
   alias GtfsPlanner.Gtfs.Stop
   alias GtfsPlanner.Gtfs.StopArea
@@ -100,7 +101,7 @@ defmodule GtfsPlanner.Gtfs.StopReferences do
   @ref_keys ~w(
           stop_times route_pattern_stops relief_points flex_hubs flex_first flex_last
           child_stops pathways_from pathways_to levels stop_levels journal_entries
-          editing_statuses transfers_from transfers_to fare_leg_join_from
+          editing_statuses station_archive_uploads transfers_from transfers_to fare_leg_join_from
           fare_leg_join_to stop_areas walkability_tests deadhead_from deadhead_to
           translations segments_from segments_to
         )a
@@ -249,6 +250,17 @@ defmodule GtfsPlanner.Gtfs.StopReferences do
       kind: :blocking,
       replace: :refuse,
       label: "Editing status for this station",
+      via: :fk_uuid,
+      collision_key: nil
+    },
+    %{
+      key: :station_archive_uploads,
+      table: "station_archive_uploads",
+      schema: StationArchiveUpload,
+      column: :stop_id,
+      kind: :blocking,
+      replace: :refuse,
+      label: "Station archive uploads for this station",
       via: :fk_uuid,
       collision_key: nil
     },
@@ -448,6 +460,8 @@ defmodule GtfsPlanner.Gtfs.StopReferences do
        "History keeps the station ID that was written when the entry was made. Rewriting it would rewrite the past."},
       {"change_logs", "entity_external_id",
        "History keeps the external ID the entry was written with, for the same reason as station_stop_id."},
+      {"station_archive_uploads", "station_stop_id",
+       "Upload records keep the station GTFS stop_id captured at upload time. Rewriting it would alter historical archive provenance."},
       {"timed_pattern_stops", "route_pattern_stop_id",
        "Matches the name rule only as a substring. It references a route_pattern_stops row, which in turn references a stop."}
     ]

@@ -59,6 +59,8 @@ defmodule GtfsPlanner.Gtfs do
   alias GtfsPlanner.Gtfs.ReviewedApplyTransaction
   alias GtfsPlanner.Gtfs.Schedules
   alias GtfsPlanner.Gtfs.Shape
+  alias GtfsPlanner.Gtfs.StationArchiveUpload
+  alias GtfsPlanner.Gtfs.StationArchiveUploads
   alias GtfsPlanner.Gtfs.StationBoard
   alias GtfsPlanner.Gtfs.StationEditingStatus
   alias GtfsPlanner.Gtfs.StationJournal
@@ -1104,6 +1106,16 @@ defmodule GtfsPlanner.Gtfs do
           {:ok, Scope.t()} | {:error, :not_found | :invalid_id}
   def resolve_station_journal_scope(organization_id, gtfs_version_id, station_id, actor_id),
     do: StationJournal.resolve_scope(organization_id, gtfs_version_id, station_id, actor_id)
+
+  @spec presign_station_archive_upload(Scope.t(), map(), keyword()) ::
+          StationArchiveUploads.presign_result()
+  def presign_station_archive_upload(%Scope{} = scope, attrs, opts \\ []),
+    do: StationArchiveUploads.presign(scope, attrs, opts)
+
+  @spec complete_station_archive_upload(Scope.t(), Ecto.UUID.t()) ::
+          {:ok, StationArchiveUpload.t()} | {:error, :bad_request | :forbidden | :not_found}
+  def complete_station_archive_upload(%Scope{} = scope, upload_id),
+    do: StationArchiveUploads.complete(scope, upload_id)
 
   @spec sync_journal_entries(Scope.t(), [map()]) :: %{
           synced_count: non_neg_integer(),
