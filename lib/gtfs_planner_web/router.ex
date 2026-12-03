@@ -354,6 +354,14 @@ defmodule GtfsPlannerWeb.Router do
     post "/versions/:version_id/stations/:station_id/journal-photos",
          JournalPhotoController,
          :create
+
+    post "/versions/:version_id/stations/:station_id/lidar-uploads/presign",
+         LidarUploadController,
+         :presign
+
+    post "/versions/:version_id/stations/:station_id/lidar-uploads/:id/complete",
+         LidarUploadController,
+         :complete
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development

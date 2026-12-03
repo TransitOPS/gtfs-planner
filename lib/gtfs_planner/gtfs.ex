@@ -40,6 +40,8 @@ defmodule GtfsPlanner.Gtfs do
   alias GtfsPlanner.Gtfs.Level
   alias GtfsPlanner.Gtfs.InSeatTransfers
   alias GtfsPlanner.Gtfs.JournalEntry
+  alias GtfsPlanner.Gtfs.LidarScanUpload
+  alias GtfsPlanner.Gtfs.LidarUploads
   alias GtfsPlanner.Gtfs.Location
   alias GtfsPlanner.Gtfs.Network
   alias GtfsPlanner.Gtfs.Pathway
@@ -1104,6 +1106,15 @@ defmodule GtfsPlanner.Gtfs do
           {:ok, Scope.t()} | {:error, :not_found | :invalid_id}
   def resolve_station_journal_scope(organization_id, gtfs_version_id, station_id, actor_id),
     do: StationJournal.resolve_scope(organization_id, gtfs_version_id, station_id, actor_id)
+
+  @spec presign_lidar_upload(Scope.t(), map(), keyword()) :: LidarUploads.presign_result()
+  def presign_lidar_upload(%Scope{} = scope, attrs, opts \\ []),
+    do: LidarUploads.presign(scope, attrs, opts)
+
+  @spec complete_lidar_upload(Scope.t(), Ecto.UUID.t()) ::
+          {:ok, LidarScanUpload.t()} | {:error, :bad_request | :forbidden | :not_found}
+  def complete_lidar_upload(%Scope{} = scope, upload_id),
+    do: LidarUploads.complete(scope, upload_id)
 
   @spec sync_journal_entries(Scope.t(), [map()]) :: %{
           synced_count: non_neg_integer(),

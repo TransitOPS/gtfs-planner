@@ -24,8 +24,17 @@ defmodule GtfsPlanner.RuntimeConfigTest do
     "GTFS_TASK_ARTIFACTS_TTL_SECONDS"
   ]
 
+  @lidar_s3_env_keys [
+    "LIDAR_S3_BUCKET_URL",
+    "LIDAR_S3_REGION",
+    "LIDAR_S3_ACCESS_KEY_ID",
+    "LIDAR_S3_SECRET_ACCESS_KEY"
+  ]
+
   setup do
-    env_keys = Map.keys(@required_prod_env) ++ @artifact_env_keys ++ @mailer_env_keys
+    env_keys =
+      Map.keys(@required_prod_env) ++ @artifact_env_keys ++ @mailer_env_keys ++ @lidar_s3_env_keys
+
     previous_values = Map.new(env_keys, fn key -> {key, System.get_env(key)} end)
 
     on_exit(fn ->
@@ -175,8 +184,70 @@ defmodule GtfsPlanner.RuntimeConfigTest do
     end
   end
 
+  describe "LiDAR S3 storage" do
+    test "loads :lidar_s3 in production with trailing slash stripped when all four variables are set" do
+      put_required_prod_env!()
+      put_complete_lidar_s3_env!()
+
+      app_config = read_prod_app_config!()
+      lidar_s3 = Keyword.fetch!(app_config, :lidar_s3)
+
+      assert Keyword.fetch!(lidar_s3, :bucket_url) == "https://lidar-bucket.example"
+      assert Keyword.fetch!(lidar_s3, :region) == "auto"
+      assert Keyword.fetch!(lidar_s3, :access_key_id) == "test-lidar-key"
+      assert Keyword.fetch!(lidar_s3, :secret_access_key) == "test-lidar-secret"
+    end
+
+    test "omits :lidar_s3 in production without failing boot when all variables are absent" do
+      put_required_prod_env!()
+      clear_lidar_s3_env!()
+
+      app_config = read_prod_app_config!()
+
+      refute Keyword.has_key?(app_config, :lidar_s3)
+    end
+
+    for missing_var <- [
+          "LIDAR_S3_BUCKET_URL",
+          "LIDAR_S3_REGION",
+          "LIDAR_S3_ACCESS_KEY_ID",
+          "LIDAR_S3_SECRET_ACCESS_KEY"
+        ] do
+      test "omits :lidar_s3 in production when #{missing_var} is missing or empty" do
+        put_required_prod_env!()
+        put_complete_lidar_s3_env!()
+        System.delete_env(unquote(missing_var))
+
+        refute Keyword.has_key?(read_prod_app_config!(), :lidar_s3)
+
+        System.put_env(unquote(missing_var), "")
+        refute Keyword.has_key?(read_prod_app_config!(), :lidar_s3)
+      end
+    end
+
+    test "never loads :lidar_s3 in the test environment even when all four variables are set" do
+      put_complete_lidar_s3_env!()
+
+      {config, _imports} = Config.Reader.read_imports!(@runtime_config_path, env: :test)
+      app_config = Keyword.fetch!(config, :gtfs_planner)
+
+      refute Keyword.has_key?(app_config, :lidar_s3)
+    end
+  end
+
   defp put_invalid_agent_limit(variable, nil), do: System.delete_env(variable)
   defp put_invalid_agent_limit(variable, value), do: System.put_env(variable, value)
+
+  defp put_complete_lidar_s3_env! do
+    System.put_env("LIDAR_S3_BUCKET_URL", "https://lidar-bucket.example/")
+    System.put_env("LIDAR_S3_REGION", "auto")
+    System.put_env("LIDAR_S3_ACCESS_KEY_ID", "test-lidar-key")
+    System.put_env("LIDAR_S3_SECRET_ACCESS_KEY", "test-lidar-secret")
+  end
+
+  defp clear_lidar_s3_env! do
+    Enum.each(@lidar_s3_env_keys, &System.delete_env/1)
+  end
 
   defp put_required_prod_env! do
     Enum.each(@required_prod_env, fn {key, value} -> System.put_env(key, value) end)
