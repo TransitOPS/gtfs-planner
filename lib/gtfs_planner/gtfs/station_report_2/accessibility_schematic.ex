@@ -1135,6 +1135,4 @@ defmodule GtfsPlanner.Gtfs.StationReport2.AccessibilitySchematic do
       :erlang.float_to_binary(value, [:compact, decimals: 2])
     end
   end
-
-  defp format_num(value) when is_integer(value), do: Integer.to_string(value)
 end
