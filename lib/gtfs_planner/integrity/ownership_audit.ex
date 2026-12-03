@@ -12,6 +12,12 @@ defmodule GtfsPlanner.Integrity.OwnershipAudit do
   deleted, so "no such version" is a supported state there rather than an
   anomaly. Its publication row is checked instead, against the alert's own
   organization.
+
+  `station_archive_uploads` is also absent from the version-owner list. An
+  upload record is owned by its organization and keeps nullable provenance in
+  `gtfs_version_id` and `stop_id` (`on_delete: :nilify_all`), so nilified rows
+  after a version or stop delete are valid. Non-null `gtfs_version_id` and
+  `stop_id` links are still audited for organization and version ownership.
   """
 
   alias GtfsPlanner.Repo
@@ -46,7 +52,8 @@ defmodule GtfsPlanner.Integrity.OwnershipAudit do
     {"roster_line_days.roster_line_id→roster_lines", "roster_line_days", "roster_line_id",
      "roster_lines"},
     {"station_editing_statuses.station_id→stops", "station_editing_statuses", "station_id",
-     "stops"}
+     "stops"},
+    {"station_archive_uploads.stop_id→stops", "station_archive_uploads", "stop_id", "stops"}
   ]
 
   @organization_containment [
@@ -91,7 +98,7 @@ defmodule GtfsPlanner.Integrity.OwnershipAudit do
           Enum.map(@version_owner_tables, &version_owner(&1, repo, sample_limit)) ++
             Enum.map(@containment, &containment(&1, repo, sample_limit)) ++
             Enum.map(@organization_containment, &organization_containment(&1, repo, sample_limit)) ++
-            [import_receipts(repo, sample_limit)]
+            [import_receipts(repo, sample_limit), station_archive_uploads(repo, sample_limit)]
 
         %{relationships: relationships, total: Enum.sum(Enum.map(relationships, & &1.anomalies))}
       end)
@@ -156,6 +163,25 @@ defmodule GtfsPlanner.Integrity.OwnershipAudit do
       "gtfs_import_runs→gtfs_versions",
       "gtfs_import_runs",
       :import_receipt,
+      query,
+      repo,
+      sample_limit
+    )
+  end
+
+  defp station_archive_uploads(repo, sample_limit) do
+    query = """
+    SELECT t.id
+    FROM station_archive_uploads AS t
+    LEFT JOIN gtfs_versions AS v
+      ON v.id = t.gtfs_version_id AND v.organization_id = t.organization_id
+    WHERE t.gtfs_version_id IS NOT NULL AND v.id IS NULL
+    """
+
+    relationship(
+      "station_archive_uploads→gtfs_versions",
+      "station_archive_uploads",
+      :version_owner,
       query,
       repo,
       sample_limit

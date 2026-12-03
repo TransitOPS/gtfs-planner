@@ -153,6 +153,17 @@ if config_env() != :test do
          GtfsPlanner.FeedPublishing.Config.load(System.get_env())
 end
 
+# Private station archive upload storage is optional. Only set :station_archive_s3
+# outside the test environment when all four STATION_ARCHIVE_S3_* variables are
+# present and non-empty so ambient `.env` credentials can never leak into tests
+# and production boots cleanly without them.
+if config_env() != :test do
+  case GtfsPlanner.Storage.S3Presigner.load_env(System.get_env()) do
+    {:ok, station_archive_s3} -> config :gtfs_planner, :station_archive_s3, station_archive_s3
+    :error -> :ok
+  end
+end
+
 if config_env() != :test do
   # OpenRouter has no production model default: OPENROUTER_MODEL selects one
   # explicit non-Sonnet model. Production refuses to boot without a key or with

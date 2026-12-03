@@ -88,6 +88,8 @@ defmodule GtfsPlanner.Gtfs.StopReferencesTest do
              |> MapSet.delete({"deadhead_times", "to_ref"})
              |> MapSet.put({"stops", "stop_id"})
              |> MapSet.put({"change_logs", "station_stop_id"})
+             |> MapSet.put({"station_archive_uploads", "station_stop_id"})
+             |> MapSet.put({"station_archive_uploads", "stop_id"})
              |> MapSet.put({"stop_levels", "stop_id"})
 
     # Tagged references are intentionally classified outside the stop_id wildcard.
@@ -116,12 +118,15 @@ defmodule GtfsPlanner.Gtfs.StopReferencesTest do
                if(kind == :array, do: {:array, :string}, else: :string)
            end)
 
-    # stop_levels.stop_id matches the name pattern but stores stops.id, a UUID.
-    assert %{rows: [["uuid"]]} =
+    # stop_levels.stop_id and station_archive_uploads.stop_id match the name
+    # pattern but store stops.id, a UUID.
+    assert %{rows: [["station_archive_uploads", "uuid"], ["stop_levels", "uuid"]]} =
              Repo.query!("""
-             SELECT data_type FROM information_schema.columns
-             WHERE table_schema = 'public' AND table_name = 'stop_levels'
+             SELECT table_name, data_type FROM information_schema.columns
+             WHERE table_schema = 'public'
+               AND table_name IN ('stop_levels', 'station_archive_uploads')
                AND column_name = 'stop_id'
+             ORDER BY table_name
              """)
   end
 
