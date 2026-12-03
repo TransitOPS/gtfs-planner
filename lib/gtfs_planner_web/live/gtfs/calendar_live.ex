@@ -109,7 +109,6 @@ defmodule GtfsPlannerWeb.Gtfs.CalendarLive do
      |> assign(:break_form, to_form(%{"first_date" => "", "last_date" => ""}, as: :break))
      |> assign(:exception_form, to_form(%{"date" => ""}, as: :exception))
      |> assign(:weekday_options, @weekday_options)
-     |> assign(:schedule_types, @schedule_types)
      |> assign(:typicality_options, @typicality_options)
      |> assign(:presets, @presets)
      |> assign(:review_dialog, nil)
@@ -1172,6 +1171,16 @@ defmodule GtfsPlannerWeb.Gtfs.CalendarLive do
     end
   end
 
+  defp schedule_type_options(current) do
+    current = current |> to_string() |> String.trim()
+
+    if current != "" and not List.keymember?(@schedule_types, current, 1) do
+      @schedule_types ++ [{current, current}]
+    else
+      @schedule_types
+    end
+  end
+
   defp metadata_attrs(params) do
     type =
       case params["service_schedule_type"] do
@@ -1932,7 +1941,7 @@ defmodule GtfsPlannerWeb.Gtfs.CalendarLive do
                       field={@form[:service_schedule_type]}
                       type="select"
                       label="Schedule type"
-                      options={@schedule_types}
+                      options={schedule_type_options(@params["service_schedule_type"])}
                       value={@params["service_schedule_type"]}
                       help="The kind of day this service is built for. A holiday calendar that runs a Sunday timetable is type Sunday."
                     />

@@ -1822,18 +1822,17 @@ defmodule GtfsPlanner.Gtfs.Import.RowParser do
 
   @doc """
   Parses service_schedule_type for calendar_attributes.
-  Valid values: Weekday, Weekend, Saturday, Sunday, Other. Blank/nil defaults to nil.
+
+  The field is optional MBTA extension metadata, so any non-empty value is
+  preserved. Weekday, Weekend, Saturday, Sunday, and Other are the documented
+  values, but MBTA also emits values such as Friday. Blank/nil defaults to nil.
   """
   def parse_service_schedule_type(nil), do: {:ok, nil}
-  def parse_service_schedule_type(""), do: {:ok, nil}
 
   def parse_service_schedule_type(string) when is_binary(string) do
-    trimmed = String.trim(string)
-
-    if trimmed in ~w(Weekday Weekend Saturday Sunday Other) do
-      {:ok, trimmed}
-    else
-      {:error, "invalid service_schedule_type: #{string}"}
+    case String.trim(string) do
+      "" -> {:ok, nil}
+      trimmed -> {:ok, trimmed}
     end
   end
 

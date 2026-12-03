@@ -12,6 +12,8 @@ defmodule GtfsPlanner.Gtfs.CalendarAttribute do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
+  # Documented MBTA extension values. They are suggestions, not an allowlist:
+  # the extension is optional metadata and MBTA has emitted values outside it.
   @service_schedule_types ~w(Weekday Weekend Saturday Sunday Other)
 
   schema "calendar_attributes" do
@@ -48,7 +50,7 @@ defmodule GtfsPlanner.Gtfs.CalendarAttribute do
           updated_at: DateTime.t()
         }
 
-  @doc "Returns the list of supported service_schedule_type values."
+  @doc "Returns the documented service_schedule_type values."
   def service_schedule_types, do: @service_schedule_types
 
   @doc "Changeset for calendar attributes."
@@ -72,7 +74,6 @@ defmodule GtfsPlanner.Gtfs.CalendarAttribute do
       :organization_id,
       :gtfs_version_id
     ])
-    |> validate_inclusion(:service_schedule_type, @service_schedule_types)
     |> validate_inclusion(:service_schedule_typicality, 0..6)
     |> validate_rating_dates()
     |> unique_constraint([:organization_id, :gtfs_version_id, :service_id],
