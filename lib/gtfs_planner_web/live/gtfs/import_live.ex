@@ -4425,6 +4425,9 @@ defmodule GtfsPlannerWeb.Gtfs.ImportLive do
   defp dependent_noun(:editing_statuses, count),
     do: ngettext("editing status", "editing statuses", count)
 
+  defp dependent_noun(:lidar_scan_uploads, count),
+    do: ngettext("LiDAR scan upload", "LiDAR scan uploads", count)
+
   defp dependent_noun(:walkability_tests, count),
     do: ngettext("walkability test", "walkability tests", count)
 

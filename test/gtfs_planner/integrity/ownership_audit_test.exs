@@ -1,6 +1,7 @@
 defmodule GtfsPlanner.Integrity.OwnershipAuditTest do
   use GtfsPlanner.DataCase, async: false
 
+  alias GtfsPlanner.Gtfs.LidarScanUpload
   alias GtfsPlanner.Gtfs.RosterLine
   alias GtfsPlanner.Gtfs.RosterLineDay
   alias GtfsPlanner.Gtfs.Route
@@ -38,7 +39,11 @@ defmodule GtfsPlanner.Integrity.OwnershipAuditTest do
       ORDER BY c.table_name
       """)
 
-    expected = rows |> Enum.map(&hd/1) |> List.delete("gtfs_import_runs")
+    expected =
+      rows
+      |> Enum.map(&hd/1)
+      |> Kernel.--(["gtfs_import_runs", "lidar_scan_uploads"])
+
     assert Enum.sort(OwnershipAudit.version_owner_tables()) == expected
   end
 
@@ -277,6 +282,95 @@ defmodule GtfsPlanner.Integrity.OwnershipAuditTest do
     refute cleaned_id in relationship.samples
   end
 
+  test "lidar scan uploads allow nilified provenance and report mismatched non-null links" do
+    org = organization_fixture()
+    version = gtfs_version_fixture(org.id)
+    other_version = gtfs_version_fixture(org.id)
+    foreign_org = organization_fixture()
+    foreign_version = gtfs_version_fixture(foreign_org.id)
+    station = stop_fixture(org.id, version.id, %{location_type: 1})
+    other_station = stop_fixture(org.id, other_version.id, %{location_type: 1})
+    now = DateTime.utc_now()
+
+    valid_id = Ecto.UUID.generate()
+    nilified_id = Ecto.UUID.generate()
+    wrong_version_id = Ecto.UUID.generate()
+    wrong_stop_id = Ecto.UUID.generate()
+
+    {4, _} =
+      Repo.insert_all(LidarScanUpload, [
+        %{
+          id: valid_id,
+          organization_id: org.id,
+          gtfs_version_id: version.id,
+          stop_id: station.id,
+          station_stop_id: station.stop_id,
+          scan_name: "Valid",
+          byte_size: 100,
+          object_key: "org/#{org.id}/#{valid_id}.zip",
+          status: "completed",
+          completed_at: now,
+          inserted_at: now,
+          updated_at: now
+        },
+        %{
+          id: nilified_id,
+          organization_id: org.id,
+          gtfs_version_id: nil,
+          stop_id: nil,
+          station_stop_id: "former-station",
+          scan_name: "Retained after delete",
+          byte_size: 100,
+          object_key: "org/#{org.id}/#{nilified_id}.zip",
+          status: "completed",
+          completed_at: now,
+          inserted_at: now,
+          updated_at: now
+        },
+        %{
+          id: wrong_version_id,
+          organization_id: org.id,
+          gtfs_version_id: foreign_version.id,
+          stop_id: nil,
+          station_stop_id: "foreign-version",
+          scan_name: "Foreign version",
+          byte_size: 100,
+          object_key: "org/#{org.id}/#{wrong_version_id}.zip",
+          status: "pending",
+          completed_at: nil,
+          inserted_at: now,
+          updated_at: now
+        },
+        %{
+          id: wrong_stop_id,
+          organization_id: org.id,
+          gtfs_version_id: version.id,
+          stop_id: other_station.id,
+          station_stop_id: other_station.stop_id,
+          scan_name: "Cross-version stop",
+          byte_size: 100,
+          object_key: "org/#{org.id}/#{wrong_stop_id}.zip",
+          status: "pending",
+          completed_at: nil,
+          inserted_at: now,
+          updated_at: now
+        }
+      ])
+
+    report = OwnershipAudit.run()
+
+    version_link =
+      Enum.find(report.relationships, &(&1.name == "lidar_scan_uploads→gtfs_versions"))
+
+    stop_link =
+      Enum.find(report.relationships, &(&1.name == "lidar_scan_uploads.stop_id→stops"))
+
+    assert version_link.anomalies == 1
+    assert version_link.samples == [wrong_version_id]
+    assert stop_link.anomalies == 1
+    assert stop_link.samples == [wrong_stop_id]
+  end
+
   test "the audit leaves every audited table unchanged" do
     org = organization_fixture()
     version = gtfs_version_fixture(org.id)
@@ -284,7 +378,7 @@ defmodule GtfsPlanner.Integrity.OwnershipAuditTest do
 
     tables =
       OwnershipAudit.version_owner_tables() ++
-        ["gtfs_import_runs", "garages", "vehicle_types", "vehicles"]
+        ["gtfs_import_runs", "lidar_scan_uploads", "garages", "vehicle_types", "vehicles"]
 
     before = Map.new(tables, &{&1, fingerprint(&1)})
 
